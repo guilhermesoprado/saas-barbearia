@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { Toaster } from "@/components/ui/sonner"
 
 export default async function InternalLayout({
     children,
@@ -17,6 +18,7 @@ export default async function InternalLayout({
     return (
         <div className="bg-slate-50 min-h-screen">
             {children}
+            <Toaster />
         </div>
     )
 }

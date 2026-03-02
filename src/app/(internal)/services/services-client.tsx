@@ -21,9 +21,20 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table'
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 
 import { saveService, deleteService, toggleServiceStatus } from './actions'
 import { Pencil, Trash2, Power, PowerOff, Plus } from 'lucide-react'
+import { toast } from 'sonner'
 
 type Service = {
     id: string
@@ -39,6 +50,8 @@ export function ServicesClient({ services }: { services: Service[] }) {
     const [isModalOpen, setIsModalOpen] = useState(false)
     const [editingService, setEditingService] = useState<Service | null>(null)
     const [isLoading, setIsLoading] = useState(false)
+    const [isAlertOpen, setIsAlertOpen] = useState(false)
+    const [serviceToDelete, setServiceToDelete] = useState<string | null>(null)
 
     const formatPrice = (cents: number) => {
         return (cents / 100).toLocaleString('pt-BR', {
@@ -69,24 +82,37 @@ export function ServicesClient({ services }: { services: Service[] }) {
 
         if (result.success) {
             handleCloseModal()
+            toast.success("Serviço salvo com sucesso.")
             router.refresh()
         } else {
-            alert(result.error)
+            toast.error(result.error)
         }
     }
 
-    const handleDelete = async (id: string) => {
-        const ok = confirm('Tem certeza que deseja excluir permanentemente este serviço?')
-        if (!ok) return
+    const confirmDelete = (id: string) => {
+        setServiceToDelete(id)
+        setIsAlertOpen(true)
+    }
+
+    const handleDelete = async () => {
+        if (!serviceToDelete) return
+        const id = serviceToDelete
+        setIsAlertOpen(false)
+        setServiceToDelete(null)
 
         const result = await deleteService(id)
-        if (!result.success) alert(result.error)
-        router.refresh()
+        if (!result.success) {
+            toast.error(result.error)
+        } else {
+            toast.success("Serviço excluído com sucesso.")
+            router.refresh()
+        }
     }
 
     const handleToggleStatus = async (id: string, currentStatus: boolean) => {
         const result = await toggleServiceStatus(id, currentStatus)
-        if (!result.success) alert(result.error)
+        if (!result.success) toast.error(result.error)
+        toast.success("Serviço atualizado com sucesso.")
         router.refresh()
     }
 
@@ -136,8 +162,8 @@ export function ServicesClient({ services }: { services: Service[] }) {
                                     <TableCell>
                                         <span
                                             className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${service.active
-                                                    ? 'bg-green-100 text-green-700'
-                                                    : 'bg-red-100 text-red-700'
+                                                ? 'bg-green-100 text-green-700'
+                                                : 'bg-red-100 text-red-700'
                                                 }`}
                                         >
                                             {service.active ? 'Ativo' : 'Inativo'}
@@ -171,7 +197,7 @@ export function ServicesClient({ services }: { services: Service[] }) {
                                             variant="ghost"
                                             size="icon"
                                             title="Excluir"
-                                            onClick={() => handleDelete(service.id)}
+                                            onClick={() => confirmDelete(service.id)}
                                         >
                                             <Trash2 className="w-4 h-4 text-red-600" />
                                         </Button>
@@ -241,6 +267,21 @@ export function ServicesClient({ services }: { services: Service[] }) {
                     </form>
                 </DialogContent>
             </Dialog>
+
+            <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Você tem certeza absoluta?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Esta ação não pode ser desfeita. Isso excluirá permanentemente este serviço.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => setServiceToDelete(null)}>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleDelete} className="bg-red-600 hover:bg-red-700">Excluir</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     )
 }

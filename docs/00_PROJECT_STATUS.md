@@ -31,6 +31,15 @@
 
 ---
 
+## UX Kit (Toast + Confirm Dialog)
+Status: ✅ Completed
+- Toast global (shadcn) configurado no RootLayout
+- AlertDialog padrão para confirmações destrutivas
+- Services atualizado para usar toast + confirm dialog
+- Sem uso de alert() / confirm()
+
+---
+
 ## 🚧 Próximo Slice Oficial
 ## S1-B - Services Module
 Status: ✅ Completed
