@@ -32,20 +32,14 @@
 ---
 
 ## 🚧 Próximo Slice Oficial
-S1-B — CRUD de Serviços
+## S1-B - Services Module
+Status: ✅ Completed
 
-Objetivo:
-Criar catálogo de serviços vinculado ao tenant ativo.
-
----
-
-## 🧠 Decisões Arquiteturais Confirmadas
-- Cada registro cria um novo tenant
-- Usuário criador recebe role 'admin'
-- RLS baseado em active_tenant_id
-- Service role restrito ao backend
-
----
+- CRUD completo
+- Modal UI
+- RLS aplicado
+- Multi-tenant validado
+- Internal layout protegido
 
 ## 📅 Versão Atual
 v0.2 — Foundation + Onboarding Automatizado

@@ -1,6 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
 import { ServicesClient } from './services-client'
-import { redirect } from 'next/navigation'
 
 export const metadata = {
     title: 'Serviços - Barber OS',
@@ -10,9 +9,6 @@ export default async function ServicesPage() {
     const supabase = await createClient()
 
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) {
-        redirect('/login')
-    }
 
     // O RLS garante nativamente que a listagem traga APENAS os serviços do active_tenant_id do usuário,
     // pois o usuário logado tem seu token JWT resolvido e as RLS enxergam a função auth.uid() e validam!
