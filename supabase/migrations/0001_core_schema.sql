@@ -1,7 +1,7 @@
 -- S0.2: Core Database Schema
 
 -- 1. services
-CREATE TABLE public.services (
+CREATE TABLE IF NOT EXISTS public.services (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   name text NOT NULL,
@@ -13,7 +13,7 @@ CREATE TABLE public.services (
 );
 
 -- 2. clients
-CREATE TABLE public.clients (
+CREATE TABLE IF NOT EXISTS public.clients (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   full_name text NOT NULL,
@@ -25,7 +25,7 @@ CREATE TABLE public.clients (
 );
 
 -- 3. bookings
-CREATE TABLE public.bookings (
+CREATE TABLE IF NOT EXISTS public.bookings (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   client_id uuid NOT NULL REFERENCES public.clients(id) ON DELETE CASCADE,
@@ -41,7 +41,7 @@ CREATE TABLE public.bookings (
 );
 
 -- 4. booking_services
-CREATE TABLE public.booking_services (
+CREATE TABLE IF NOT EXISTS public.booking_services (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   booking_id uuid NOT NULL REFERENCES public.bookings(id) ON DELETE CASCADE,
   service_id uuid NOT NULL REFERENCES public.services(id) ON DELETE CASCADE,
@@ -51,7 +51,7 @@ CREATE TABLE public.booking_services (
 );
 
 -- 5. subscription_plans
-CREATE TABLE public.subscription_plans (
+CREATE TABLE IF NOT EXISTS public.subscription_plans (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   name text NOT NULL,
@@ -63,18 +63,23 @@ CREATE TABLE public.subscription_plans (
 );
 
 -- 6. plan_benefits
-CREATE TABLE public.plan_benefits (
+CREATE TABLE IF NOT EXISTS public.plan_benefits (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   plan_id uuid NOT NULL REFERENCES public.subscription_plans(id) ON DELETE CASCADE,
   benefit_type text NOT NULL CHECK (benefit_type IN ('service', 'category')),
   service_id uuid REFERENCES public.services(id) ON DELETE CASCADE,
   category_key text,
   limit_qty int, -- null means unlimited
-  created_at timestamptz DEFAULT now()
+  created_at timestamptz DEFAULT now(),
+  CONSTRAINT plan_benefits_type_consistency_chk CHECK (
+    (benefit_type = 'service' AND service_id IS NOT NULL AND category_key IS NULL)
+    OR
+    (benefit_type = 'category' AND category_key IS NOT NULL AND service_id IS NULL)
+  )
 );
 
 -- 7. subscriptions
-CREATE TABLE public.subscriptions (
+CREATE TABLE IF NOT EXISTS public.subscriptions (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   client_id uuid NOT NULL REFERENCES public.clients(id) ON DELETE CASCADE,
@@ -87,12 +92,12 @@ CREATE TABLE public.subscriptions (
 );
 
 -- Unique constraint for 1 active subscription per client per tenant
-CREATE UNIQUE INDEX one_active_sub_per_client_idx 
-ON public.subscriptions (tenant_id, client_id) 
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_sub_per_client_idx
+ON public.subscriptions (tenant_id, client_id)
 WHERE status = 'active';
 
 -- 8. financial_entries
-CREATE TABLE public.financial_entries (
+CREATE TABLE IF NOT EXISTS public.financial_entries (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   type text NOT NULL CHECK (type IN ('income', 'expense')),
@@ -124,38 +129,59 @@ ALTER TABLE public.plan_benefits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.financial_entries ENABLE ROW LEVEL SECURITY;
 
--- Tenants RLS Policies
-CREATE POLICY "RLS services" ON public.services FOR ALL USING (
-  tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid())
-);
+-- Helper: current active tenant
+-- Note: This is inline (subquery) so no function is required.
 
-CREATE POLICY "RLS clients" ON public.clients FOR ALL USING (
-  tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid())
-);
+-- RLS Policies (tenant_id tables) - include WITH CHECK for writes
+CREATE POLICY "RLS services" ON public.services
+FOR ALL
+USING (tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid()))
+WITH CHECK (tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid()));
 
-CREATE POLICY "RLS bookings" ON public.bookings FOR ALL USING (
-  tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid())
-);
+CREATE POLICY "RLS clients" ON public.clients
+FOR ALL
+USING (tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid()))
+WITH CHECK (tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid()));
 
-CREATE POLICY "RLS subscription_plans" ON public.subscription_plans FOR ALL USING (
-  tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid())
-);
+CREATE POLICY "RLS bookings" ON public.bookings
+FOR ALL
+USING (tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid()))
+WITH CHECK (tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid()));
 
-CREATE POLICY "RLS subscriptions" ON public.subscriptions FOR ALL USING (
-  tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid())
-);
+CREATE POLICY "RLS subscription_plans" ON public.subscription_plans
+FOR ALL
+USING (tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid()))
+WITH CHECK (tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid()));
 
-CREATE POLICY "RLS financial_entries" ON public.financial_entries FOR ALL USING (
-  tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid())
-);
+CREATE POLICY "RLS subscriptions" ON public.subscriptions
+FOR ALL
+USING (tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid()))
+WITH CHECK (tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid()));
 
--- RLS Policies for tables without tenant_id (using joins)
-CREATE POLICY "RLS booking_services" ON public.booking_services FOR ALL USING (
-  (SELECT tenant_id FROM public.bookings WHERE id = booking_services.booking_id) = 
+CREATE POLICY "RLS financial_entries" ON public.financial_entries
+FOR ALL
+USING (tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid()))
+WITH CHECK (tenant_id = (SELECT active_tenant_id FROM public.users WHERE id = auth.uid()));
+
+-- RLS Policies for tables without tenant_id (validate via parent join)
+CREATE POLICY "RLS booking_services" ON public.booking_services
+FOR ALL
+USING (
+  (SELECT tenant_id FROM public.bookings WHERE id = booking_services.booking_id) =
+  (SELECT active_tenant_id FROM public.users WHERE id = auth.uid())
+)
+WITH CHECK (
+  (SELECT tenant_id FROM public.bookings WHERE id = booking_services.booking_id) =
   (SELECT active_tenant_id FROM public.users WHERE id = auth.uid())
 );
 
-CREATE POLICY "RLS plan_benefits" ON public.plan_benefits FOR ALL USING (
-  (SELECT tenant_id FROM public.subscription_plans WHERE id = plan_benefits.plan_id) = 
+CREATE POLICY "RLS plan_benefits" ON public.plan_benefits
+FOR ALL
+USING (
+  (SELECT tenant_id FROM public.subscription_plans WHERE id = plan_benefits.plan_id) =
+  (SELECT active_tenant_id FROM public.users WHERE id = auth.uid())
+)
+WITH CHECK (
+  (SELECT tenant_id FROM public.subscription_plans WHERE id = plan_benefits.plan_id) =
   (SELECT active_tenant_id FROM public.users WHERE id = auth.uid())
 );

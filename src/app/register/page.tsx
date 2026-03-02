@@ -31,6 +31,19 @@ export default function RegisterPage() {
                             />
                         </div>
                         <div>
+                            <label htmlFor="tenant_name" className="sr-only">
+                                Nome da Barbearia
+                            </label>
+                            <input
+                                id="tenant_name"
+                                name="tenant_name"
+                                type="text"
+                                required
+                                className="relative block w-full rounded-md border-0 py-1.5 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:z-10 focus:ring-2 focus:ring-inset focus:ring-black sm:text-sm sm:leading-6 px-3"
+                                placeholder="Nome da Barbearia"
+                            />
+                        </div>
+                        <div>
                             <label htmlFor="email" className="sr-only">
                                 Email
                             </label>
